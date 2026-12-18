@@ -269,16 +269,30 @@ class Card:
         self.last_write = now
 
 
-def open_cards(sysfs="/sys", dev="/dev"):
+def forced_bus():
+    """Bus number from AMDGPU_RGBD_BUS, for kernels that name the RGB bus differently."""
+    value = os.environ.get("AMDGPU_RGBD_BUS", "").strip()
+    return int(value) if value.isdigit() else None
+
+
+def open_cards(sysfs="/sys", dev="/dev", force=None):
     """Open every supported card whose controller answers. Returns (cards, problems)."""
     cards, problems = [], []
+    force = forced_bus() if force is None else force
     for info in find_gpus(sysfs):
-        if not info.buses:
+        buses = info.buses
+        if force is not None:
+            buses = [b for b in info.all_buses if b[0] == force]
+            if not buses:
+                problems.append("%s: i2c-%d (AMDGPU_RGBD_BUS) is not an adapter of this card" % (info.name, force))
+                continue
+        if not buses:
             names = ", ".join("i2c-%d '%s'" % b for b in info.all_buses) or "none"
             problems.append("%s (%s): no RGB I2C bus found (adapters: %s). "
-                            "A kernel older than 6.15 may name it differently." % (info.name, info.pci, names))
+                            "Older kernels name it differently: pick the right one from the list and set "
+                            "AMDGPU_RGBD_BUS=<number> (see README)." % (info.name, info.pci, names))
             continue
-        for number, bus_name in info.buses:
+        for number, bus_name in buses:
             path = "%s/i2c-%d" % (dev, number)
             try:
                 bus = I2CBus(path)
@@ -343,7 +357,11 @@ def serve(host, port, sysfs="/sys", dev="/dev", stop=None):
         return 2
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind((host, port))
+    try:
+        sock.bind((host, port))
+    except OSError as exc:
+        log.error("cannot listen on %s:%d: %s (is another amdgpu-rgbd already running?)", host, port, exc.strerror)
+        return 2
     sock.setblocking(False)
     log.info("listening on %s:%d for %d card(s)", host, port, len(cards))
     stop = stop or {"now": False}

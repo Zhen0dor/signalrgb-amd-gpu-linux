@@ -2,6 +2,8 @@
 Description=Gigabyte Radeon RGB helper for SignalRGB
 
 [Service]
+# Optional settings, e.g. AMDGPU_RGBD_BUS=7 (see README).
+EnvironmentFile=-%h/.config/amdgpu-rgbd.conf
 ExecStart=%h/.local/bin/amdgpu-rgbd run
 Restart=on-failure
 RestartSec=10

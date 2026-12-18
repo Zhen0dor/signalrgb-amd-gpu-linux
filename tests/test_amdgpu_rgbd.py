@@ -212,6 +212,16 @@ class SysfsTest(unittest.TestCase):
             self.assertEqual(gpus[0].buses, [(7, "AMDGPU DM i2c OEM bus")])
             self.assertEqual(len(gpus[0].all_buses), 4)
 
+    def test_forced_bus_must_belong_to_the_card(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.build(root, "0000:03:00.0", 0x1002, 0x747E, 0x1458, 0x2413, [(3, "AMDGPU DM i2c hw bus 0")])
+            _, problems = d.open_cards(root, root, force=99)
+            self.assertIn("not an adapter", problems[0])
+            _, problems = d.open_cards(root, root, force=None)       # no OEM bus, nothing forced
+            self.assertIn("no RGB I2C bus", problems[0])
+            _, problems = d.open_cards(root, root, force=3)          # allowed, but /dev node is missing here
+            self.assertIn("cannot open", problems[0])
+
     def test_board_table_is_consistent(self):
         for (dev, sub), (addr, name) in d.BOARDS.items():
             self.assertTrue(0 < addr < 0x78, name)
