@@ -1,0 +1,11 @@
+[Unit]
+Description=Gigabyte Radeon RGB helper for SignalRGB
+
+[Service]
+ExecStart=%h/.local/bin/amdgpu-rgbd run
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
